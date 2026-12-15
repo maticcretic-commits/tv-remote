@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.niteshkumar.tvremote.direct"
+    android:versionCode="42"
+    android:versionName="2.1.11">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
+
+    <!-- v2.1.6: package-visibility queries for the shortcut
+         icon pipeline (GlyphView.loadPackageIcon). Without
+         these, getLaunchIntentForPackage() silently returns
+         null on Android 11+ and every shortcut falls through
+         to the bundled PNG / stylised tile even when the app
+         IS installed on the phone. Narrow package list — NOT
+         QUERY_ALL_PACKAGES (the Play policy for that permission
+         does not fit a personal-use remote, and the list is
+         exactly LightGlassTheme.iconCandidatePackages). -->
+    <queries>
+        <package android:name="com.google.android.youtube.tv" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.amazon.avod.thirdpartyclient" />
+        <package android:name="org.smarttube.beta" />
+        <package android:name="org.smarttube.stable" />
+        <package android:name="tv.own.owntv" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.netflix.ninja" />
+    </queries>
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- v1.8.0 discovery (both normal, install-time permissions —
+         no runtime prompt, nothing for the user to grant):
+         ACCESS_WIFI_STATE is used only to say plainly when Wi-Fi
+         itself is off; CHANGE_WIFI_MULTICAST_STATE is required
+         for the multicast lock that lets mDNS replies reach the
+         app during a TV search. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Voice v1 (S3): requested only when the mic is first tapped. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- v1.9.0 Bluetooth HID mouse/gamepad: the phone becomes a
+         Bluetooth mouse + gamepad for the TV. BLUETOOTH /
+         BLUETOOTH_ADMIN cover Android 11 and older (maxSdkVersion
+         30); BLUETOOTH_CONNECT / BLUETOOTH_ADVERTISE are the
+         Android 12+ runtime permissions for the same operations
+         (profile proxy + making the phone discoverable so the TV
+         can pair with it). Both are requested only when the user
+         taps "Start Bluetooth HID". -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <!-- v1.9.0 widget + routines: the background command service
+         runs briefly in the foreground (type shortService) while a
+         widget tap or a routine talks to the TV. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- v2.0.2 Bluetooth HID keep-alive: the HID service is a
+         started foreground service (type connectedDevice) so the
+         registration survives the app leaving the foreground while
+         pairing. FOREGROUND_SERVICE_CONNECTED_DEVICE is the
+         Android 14+ permission for that type (normal,
+         install-time). POST_NOTIFICATIONS covers the keep-alive
+         notification on Android 13+; even without it the service
+         still runs in the foreground. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- v1.9.0 routines: re-schedule daily alarms after a reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- v1.9.0 routines: exact daily alarms (Android 12+). When the
+         user has not allowed exact alarms, the receiver falls back
+         to an inexact alarm instead of failing. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- v1.9.0 Quick Settings tile: tap opens the app. -->
+        <service
+            android:name=".RemoteTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- v1.9.0 home-screen widget: D-pad + power + volume. -->
+        <receiver
+            android:name=".RemoteWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/remote_widget_info" />
+        </receiver>
+
+        <!-- v1.9.0 background command service for the widget and
+             the daily routines. Short-lived foreground service. -->
+        <service
+            android:name=".RemoteCommandService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
+        <!-- v2.0.2 Bluetooth HID mouse/gamepad: started foreground
+             service (type connectedDevice) + bound for the UI. The
+             registration must survive the activity leaving the
+             foreground while the user pairs on the TV. -->
+        <service
+            android:name=".HidDeviceService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- v1.9.0 routine alarms + boot re-scheduling. -->
+        <receiver
+            android:name=".RoutineReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>
